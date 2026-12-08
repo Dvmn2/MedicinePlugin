@@ -1,0 +1,494 @@
+# MedicinePlugin configuration. Run /medicine reload after editing.
+#
+# Screen effects need PostEffectControlPlugin, slot locks need InventoryControlPlugin 2.2.0+,
+# crawling and lying need GSit. Every one of them is optional: without it only that feature is off.
+# Effect names are PostEffectControlPlugin effects or presets; a name is shared with other plugins,
+# so avoid giving the same effect name to Medicine and to your own commands.
+
+settings:
+  # Message language: ru, en or auto (the language of each player's client).
+  language: auto
+  # How often the player data is written to players.yml, seconds (5..600).
+  save-interval-seconds: 30
+  # Conditions and needs keep developing while a player is offline. 1.0 is real time, 0 freezes them (0..1).
+  offline-progress-multiplier: 1.0
+  # Longest offline time that is simulated, hours (0..720).
+  offline-max-hours: 24
+  # A player who would have bled out while offline joins unconscious with this much time left, seconds.
+  offline-grace-seconds: 30
+  # Value of every need meter for a new player and after respawn (0..100).
+  respawn-meter-value: 80
+  # Remove every condition when a player dies.
+  clear-on-death: true
+  # The vanilla food bar follows the satiety meter; vanilla hunger is ignored.
+  replace-vanilla-hunger: true
+  # Chance of an injury drops by this fraction per armor point (0..0.1).
+  armor-chance-reduction-per-point: 0.02
+  # A totem of undying in a hand is used instead of falling unconscious.
+  respect-totems: true
+
+needs:
+  # Meters go from 0 to 100 and drain with time.
+  satiety-drain-per-minute: 1.0
+  hydration-drain-per-minute: 1.5
+  energy-drain-per-minute: 0.5
+  # Extra energy lost per second of sprinting.
+  sprint-energy-drain-per-second: 0.15
+  # Satiety gained per point of food nutrition (bread has 5).
+  nutrition-to-satiety: 4.0
+  # Energy gained by waking up in daylight, that is after sleeping through the night.
+  sleep-energy-restore: 60
+  # Hydration gained by consuming an item. POTION counts every potion, water bottles included.
+  drinks:
+    POTION: 25
+    MILK_BUCKET: 15
+    HONEY_BOTTLE: 10
+
+unconscious:
+  # Lethal damage and the damage of conditions make a player unconscious instead of killing.
+  enabled: true
+  # Health kept while unconscious, HP (1..20).
+  health-hp: 2.0
+  # Health after a revive, HP (1..20).
+  revive-health-hp: 6.0
+  # Time before an unconscious player dies, seconds (5..3600).
+  bleedout-seconds: 120
+  # Bleed-out time lost per HP of damage taken while unconscious, seconds (0..60).
+  bleedout-seconds-per-hp: 5
+  # Seconds to revive with empty hands; 0 turns resuscitation off (0..60).
+  cpr-seconds: 8
+  # Hostile mobs stop targeting an unconscious player.
+  mobs-ignore: true
+  # Screen effects while unconscious.
+  effects:
+    - { effect: vignette, intensity: 1.0, color: "#000000" }
+    - { effect: blur, intensity: 0.6 }
+    - { effect: grayscale, intensity: 0.7 }
+
+# Conditions. A condition has stages 1, 2, 3... (the severity). Stage keys:
+#   damage-per-second, heal-per-second       health change, HP per second
+#   escalate-after-seconds                   severity +1 after this long in the stage (0 never)
+#   heal-after-seconds                       severity -1 after this long in the stage, removed at 0 (0 never)
+#   speed, jump, attack, mining              change as a fraction, -0.2 is 20% less; summed over conditions
+#   locked-slots                             inventory slots 0..40 (0-8 hotbar, 40 offhand)
+#   locked-crafting-cells                    crafting grid cells 1..5
+#   pose                                     none or crawl
+#   potions                                  vanilla effects: [{type: nausea, amplifier: 0}]
+#   effects                                  screen effects: [{effect: vignette, intensity: 0.5, color: "#aa0000"}]
+#   part-modifiers                           the keys above (except damage, heal, escalate, heal-after)
+#                                            for one body part: HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG
+# Condition keys: parts (allowed body parts, BODY is the whole body), color (HUD color), spawns (see infection),
+# meter + meter-mode + meter-thresholds (the condition follows a need meter instead of being applied).
+conditions:
+  bleeding:
+    parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#cc0000"
+    stages:
+      1:
+        damage-per-second: 0.03
+        heal-after-seconds: 120
+        effects:
+          - { effect: vignette, intensity: 0.25, color: "#aa0000" }
+      2:
+        damage-per-second: 0.08
+        escalate-after-seconds: 240
+        effects:
+          - { effect: vignette, intensity: 0.45, color: "#aa0000" }
+          - { effect: heartbeat, intensity: 0.3 }
+      3:
+        damage-per-second: 0.15
+        speed: -0.1
+        effects:
+          - { effect: vignette, intensity: 0.7, color: "#aa0000" }
+          - { effect: heartbeat, intensity: 0.6 }
+          - { effect: grayscale, intensity: 0.3 }
+
+  laceration:
+    parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#b34700"
+    spawns:
+      - { condition: infection, after-seconds: 600, chance: 0.35, severity: 1, part: body }
+    stages:
+      1:
+        damage-per-second: 0.04
+        heal-after-seconds: 300
+        effects:
+          - { effect: chromatic, intensity: 0.2 }
+      2:
+        damage-per-second: 0.1
+        effects:
+          - { effect: chromatic, intensity: 0.4 }
+          - { effect: vignette, intensity: 0.3, color: "#aa0000" }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.15 }
+          RIGHT_LEG: { speed: -0.15 }
+          RIGHT_ARM: { attack: -0.2 }
+
+  gunshot:
+    parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#7a0000"
+    spawns:
+      - { condition: bleeding, after-seconds: 0, chance: 1.0, severity: 2, part: same }
+      - { condition: infection, after-seconds: 900, chance: 0.5, severity: 1, part: body }
+    stages:
+      1:
+        damage-per-second: 0.03
+        effects:
+          - { effect: chromatic, intensity: 0.3 }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.2 }
+          RIGHT_LEG: { speed: -0.2 }
+          RIGHT_ARM: { attack: -0.3 }
+      2:
+        damage-per-second: 0.05
+        effects:
+          - { effect: chromatic, intensity: 0.4 }
+          - { effect: vignette, intensity: 0.4, color: "#aa0000" }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.35 }
+          RIGHT_LEG: { speed: -0.35 }
+          LEFT_ARM: { locked-slots: [40] }
+          RIGHT_ARM: { attack: -0.5, mining: -0.4 }
+      3:
+        damage-per-second: 0.08
+        effects:
+          - { effect: chromatic, intensity: 0.5 }
+          - { effect: vignette, intensity: 0.6, color: "#aa0000" }
+          - { effect: heartbeat, intensity: 0.4 }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.5, pose: crawl }
+          RIGHT_LEG: { speed: -0.5, pose: crawl }
+          LEFT_ARM: { locked-slots: [40] }
+          RIGHT_ARM: { attack: -0.7, mining: -0.6, locked-crafting-cells: [1, 2, 3, 4, 5] }
+
+  fracture:
+    parts: [LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#e6e6e6"
+    stages:
+      1:
+        heal-after-seconds: 900
+        effects:
+          - { effect: chromatic, intensity: 0.2 }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.3, jump: -0.4 }
+          RIGHT_LEG: { speed: -0.3, jump: -0.4 }
+          LEFT_ARM: { locked-slots: [40] }
+          RIGHT_ARM: { attack: -0.4, mining: -0.3 }
+      2:
+        effects:
+          - { effect: chromatic, intensity: 0.35 }
+          - { effect: wobble, intensity: 0.2 }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.5, jump: -0.8, pose: crawl }
+          RIGHT_LEG: { speed: -0.5, jump: -0.8, pose: crawl }
+          LEFT_ARM: { locked-slots: [40] }
+          RIGHT_ARM: { attack: -0.7, mining: -0.6, locked-slots: [40], locked-crafting-cells: [1, 2, 3, 4, 5] }
+
+  dislocation:
+    parts: [LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#d9d9a0"
+    stages:
+      1:
+        heal-after-seconds: 300
+        effects:
+          - { effect: chromatic, intensity: 0.15 }
+        part-modifiers:
+          LEFT_LEG: { speed: -0.15, jump: -0.2 }
+          RIGHT_LEG: { speed: -0.15, jump: -0.2 }
+          LEFT_ARM: { mining: -0.15 }
+          RIGHT_ARM: { attack: -0.2, mining: -0.2 }
+
+  burn:
+    parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG]
+    color: "#ff7700"
+    spawns:
+      - { condition: infection, after-seconds: 600, chance: 0.25, severity: 1, part: body }
+    stages:
+      1:
+        heal-after-seconds: 180
+        effects:
+          - { effect: vignette, intensity: 0.2, color: "#aa4400" }
+      2:
+        damage-per-second: 0.02
+        heal-after-seconds: 300
+        effects:
+          - { effect: vignette, intensity: 0.4, color: "#aa4400" }
+          - { effect: chromatic, intensity: 0.2 }
+      3:
+        damage-per-second: 0.05
+        escalate-after-seconds: 0
+        effects:
+          - { effect: vignette, intensity: 0.6, color: "#aa4400" }
+          - { effect: chromatic, intensity: 0.35 }
+        part-modifiers:
+          LEFT_ARM: { mining: -0.2 }
+          RIGHT_ARM: { attack: -0.3, mining: -0.3 }
+
+  poisoning:
+    parts: [BODY]
+    color: "#44aa22"
+    stages:
+      1:
+        damage-per-second: 0.03
+        heal-after-seconds: 90
+        effects:
+          - { effect: wobble, intensity: 0.15 }
+      2:
+        damage-per-second: 0.07
+        heal-after-seconds: 120
+        potions:
+          - { type: nausea, amplifier: 0 }
+        effects:
+          - { effect: wobble, intensity: 0.3 }
+          - { effect: chromatic, intensity: 0.2 }
+      3:
+        damage-per-second: 0.12
+        heal-after-seconds: 150
+        potions:
+          - { type: nausea, amplifier: 0 }
+          - { type: weakness, amplifier: 0 }
+        effects:
+          - { effect: wobble, intensity: 0.5 }
+          - { effect: grayscale, intensity: 0.3 }
+
+  infection:
+    parts: [BODY]
+    color: "#8a9a1a"
+    stages:
+      1:
+        escalate-after-seconds: 600
+        effects:
+          - { effect: sepia, intensity: 0.15 }
+      2:
+        escalate-after-seconds: 900
+        speed: -0.05
+        potions:
+          - { type: weakness, amplifier: 0 }
+        effects:
+          - { effect: sepia, intensity: 0.3 }
+          - { effect: wobble, intensity: 0.15 }
+      3:
+        damage-per-second: 0.1
+        speed: -0.15
+        potions:
+          - { type: weakness, amplifier: 1 }
+          - { type: slowness, amplifier: 0 }
+        effects:
+          - { effect: sepia, intensity: 0.45 }
+          - { effect: wobble, intensity: 0.3 }
+          - { effect: heartbeat, intensity: 0.3 }
+
+  # The conditions below follow a need meter. meter-mode below: severity 1, 2, 3 start at the listed meter values.
+  hunger:
+    parts: [BODY]
+    color: "#c8a02a"
+    meter: satiety
+    meter-mode: below
+    meter-thresholds: [25, 10, 3]
+    stages:
+      1:
+        effects:
+          - { effect: vignette, intensity: 0.15, color: "#000000" }
+      2:
+        mining: -0.2
+        attack: -0.1
+        effects:
+          - { effect: vignette, intensity: 0.3, color: "#000000" }
+      3:
+        damage-per-second: 0.05
+        speed: -0.1
+        mining: -0.35
+        effects:
+          - { effect: vignette, intensity: 0.5, color: "#000000" }
+          - { effect: grayscale, intensity: 0.3 }
+
+  dehydration:
+    parts: [BODY]
+    color: "#3a8fd9"
+    meter: hydration
+    meter-mode: below
+    meter-thresholds: [25, 10, 3]
+    stages:
+      1:
+        speed: -0.05
+        effects:
+          - { effect: grayscale, intensity: 0.2 }
+      2:
+        speed: -0.1
+        potions:
+          - { type: weakness, amplifier: 0 }
+        effects:
+          - { effect: grayscale, intensity: 0.4 }
+          - { effect: wobble, intensity: 0.15 }
+      3:
+        damage-per-second: 0.08
+        speed: -0.15
+        potions:
+          - { type: nausea, amplifier: 0 }
+        effects:
+          - { effect: grayscale, intensity: 0.5 }
+          - { effect: wobble, intensity: 0.4 }
+
+  exhaustion:
+    parts: [BODY]
+    color: "#8a6fd9"
+    meter: energy
+    meter-mode: below
+    meter-thresholds: [25, 10, 3]
+    stages:
+      1:
+        speed: -0.05
+        jump: -0.1
+      2:
+        speed: -0.1
+        jump: -0.2
+        mining: -0.25
+        effects:
+          - { effect: blur, intensity: 0.2 }
+      3:
+        speed: -0.2
+        jump: -0.4
+        mining: -0.4
+        effects:
+          - { effect: blur, intensity: 0.5 }
+          - { effect: vignette, intensity: 0.5, color: "#000000" }
+
+  # A positive condition: well fed and watered players slowly regain health.
+  well_fed:
+    parts: [BODY]
+    color: "#55cc55"
+    meter: satiety
+    meter-mode: above
+    meter-thresholds: [90]
+    stages:
+      1:
+        heal-per-second: 0.02
+
+# Treatment items. They are given with /medicine give and recognised by a tag, so any material works.
+# display-name and lore are MiniMessage. Keys: use-seconds, self, others, consume, revives, max-per-use,
+# item-model (resource pack model), heals: [{condition, max-severity, action: remove|reduce}].
+treatments:
+  bandage:
+    material: PAPER
+    display-name: "<white>Bandage"
+    lore: ["<gray>Stops light bleeding."]
+    use-seconds: 3
+    heals:
+      - { condition: bleeding, max-severity: 1, action: remove }
+      - { condition: bleeding, max-severity: 2, action: reduce }
+      - { condition: laceration, max-severity: 1, action: remove }
+  tourniquet:
+    material: LEAD
+    display-name: "<red>Tourniquet"
+    lore: ["<gray>Stops heavy bleeding of a limb."]
+    use-seconds: 4
+    heals:
+      - { condition: bleeding, max-severity: 3, action: reduce }
+  splint:
+    material: STICK
+    display-name: "<gold>Splint"
+    lore: ["<gray>Sets a fractured or dislocated limb."]
+    use-seconds: 6
+    heals:
+      - { condition: fracture, max-severity: 2, action: reduce }
+      - { condition: dislocation, max-severity: 1, action: remove }
+  antiseptic:
+    material: GLASS_BOTTLE
+    display-name: "<aqua>Antiseptic"
+    lore: ["<gray>Cleans wounds and burns."]
+    use-seconds: 3
+    max-per-use: 2
+    heals:
+      - { condition: laceration, max-severity: 2, action: reduce }
+      - { condition: infection, max-severity: 1, action: remove }
+  antibiotics:
+    material: SUGAR
+    display-name: "<green>Antibiotics"
+    lore: ["<gray>Cures an infection."]
+    use-seconds: 3
+    heals:
+      - { condition: infection, max-severity: 3, action: remove }
+  ointment:
+    material: HONEYCOMB
+    display-name: "<yellow>Burn ointment"
+    lore: ["<gray>Soothes burns."]
+    use-seconds: 4
+    heals:
+      - { condition: burn, max-severity: 3, action: reduce }
+  antidote:
+    material: AMETHYST_SHARD
+    display-name: "<light_purple>Antidote"
+    lore: ["<gray>Neutralises poison."]
+    use-seconds: 3
+    heals:
+      - { condition: poisoning, max-severity: 3, action: remove }
+  suture_kit:
+    material: FLINT
+    display-name: "<white>Suture kit"
+    lore: ["<gray>Closes a torn wound."]
+    use-seconds: 6
+    heals:
+      - { condition: laceration, max-severity: 2, action: remove }
+  surgery_kit:
+    material: SHEARS
+    display-name: "<dark_red>Surgery kit"
+    lore: ["<gray>Removes a bullet."]
+    use-seconds: 10
+    self: false
+    heals:
+      - { condition: gunshot, max-severity: 3, action: remove }
+  adrenaline:
+    material: BLAZE_ROD
+    display-name: "<red>Adrenaline syringe"
+    lore: ["<gray>Brings an unconscious player back."]
+    use-seconds: 2
+    others: true
+    self: false
+    revives: true
+  medkit:
+    material: LEATHER
+    display-name: "<green>Medical kit"
+    lore: ["<gray>Treats several injuries at once."]
+    use-seconds: 8
+    max-per-use: 3
+    heals:
+      - { condition: bleeding, max-severity: 3, action: remove }
+      - { condition: laceration, max-severity: 2, action: remove }
+      - { condition: fracture, max-severity: 1, action: remove }
+      - { condition: dislocation, max-severity: 1, action: remove }
+      - { condition: burn, max-severity: 2, action: remove }
+      - { condition: infection, max-severity: 2, action: remove }
+
+# Damage to condition rules, checked for every hit a player takes. Keys: causes (EntityDamageEvent.DamageCause),
+# damagers (entity types, optional; a projectile counts as its shooter too), min-damage, chance and
+# chance-per-damage (probability = chance + chance-per-damage * damage), condition, parts (one is picked at random),
+# severity-min, severity-max, damage-per-severity (HP that raise the severity by one).
+# Gunshots are not mapped here: a weapon plugin applies them through MedicineApi.
+injuries:
+  - { causes: [FALL], min-damage: 3.0, chance: 0.1, chance-per-damage: 0.06, condition: fracture,
+      parts: [LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 2, damage-per-severity: 8 }
+  - { causes: [FALL], min-damage: 2.0, chance: 0.15, chance-per-damage: 0.05, condition: dislocation,
+      parts: [LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 1 }
+  - { causes: [ENTITY_ATTACK, ENTITY_SWEEP_ATTACK], min-damage: 1.0, chance: 0.15, chance-per-damage: 0.03,
+      condition: bleeding, parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG],
+      severity-min: 1, severity-max: 3, damage-per-severity: 5 }
+  - { causes: [ENTITY_ATTACK], damagers: [ZOMBIE, HUSK, DROWNED, ZOMBIE_VILLAGER, SPIDER, CAVE_SPIDER, WOLF],
+      min-damage: 2.0, chance: 0.1, chance-per-damage: 0.03, condition: laceration,
+      parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 2,
+      damage-per-severity: 6 }
+  - { causes: [PROJECTILE], min-damage: 2.0, chance: 0.3, chance-per-damage: 0.05, condition: bleeding,
+      parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 2,
+      damage-per-severity: 6 }
+  - { causes: [CONTACT, THORNS], min-damage: 1.0, chance: 0.25, chance-per-damage: 0.05, condition: bleeding,
+      parts: [LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 1 }
+  - { causes: [ENTITY_EXPLOSION, BLOCK_EXPLOSION], min-damage: 2.0, chance: 0.4, chance-per-damage: 0.03,
+      condition: laceration, parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG],
+      severity-min: 1, severity-max: 2, damage-per-severity: 10 }
+  - { causes: [ENTITY_EXPLOSION, BLOCK_EXPLOSION], min-damage: 4.0, chance: 0.1, chance-per-damage: 0.03,
+      condition: fracture, parts: [LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG], severity-min: 1, severity-max: 2,
+      damage-per-severity: 10 }
+  - { causes: [FIRE, FIRE_TICK, LAVA, HOT_FLOOR, MELTING], min-damage: 0.5, chance: 0.08, chance-per-damage: 0.02,
+      condition: burn, parts: [HEAD, TORSO, LEFT_ARM, RIGHT_ARM, LEFT_LEG, RIGHT_LEG], severity-min: 1,
+      severity-max: 3, damage-per-severity: 4 }
+  - { causes: [POISON, MAGIC], damagers: [], min-damage: 0.0, chance: 0.2, chance-per-damage: 0,
+      condition: poisoning, parts: [BODY], severity-min: 1, severity-max: 2 }

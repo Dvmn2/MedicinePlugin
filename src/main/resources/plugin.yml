@@ -1,8 +1,33 @@
 name: MedicinePlugin
+description: Physical condition of players - injuries, needs, treatment and the unconscious state - synced to the Medicine client mod.
 version: '${version}'
 
 main: net.dvmn2.medicineplugin.MedicinePlugin
-api-version: '1.21.11'
+api-version: '1.21'
 load: POSTWORLD
+softdepend: [ PostEffectControlPlugin, InventoryControlPlugin, GSit ]
 
 authors: [ DVMN2 ]
+
+permissions:
+  medicine.use:
+    description: Use /medicine status on yourself
+    default: true
+  medicine.treat:
+    description: Use treatment items on yourself and on other players
+    default: true
+  medicine.manage:
+    description: Use /medicine give, apply, cure, need, down, revive, clear and status of other players
+    default: op
+  medicine.reload:
+    description: Use /medicine reload
+    default: op
+  medicine.bypass:
+    description: Immune to conditions and needs
+    default: false
+  medicine.admin:
+    description: All administrative Medicine permissions
+    default: op
+    children:
+      medicine.manage: true
+      medicine.reload: true
